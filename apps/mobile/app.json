@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "SURIYA SRI HOLDINGS Pvt Ltd",
+    "slug": "pepsi-pos",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "android": {
+      "package": "com.pepsi.distributor.pos"
+    },
+    "ios": {
+      "supportsTablet": true
+    }
+  }
+}

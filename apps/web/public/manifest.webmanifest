@@ -1,0 +1,22 @@
+{
+  "name": "SURIYA SRI HOLDINGS Pvt Ltd",
+  "short_name": "SURIYA SRI HOLDINGS Pvt Ltd",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#005cb9",
+  "icons": [
+    {
+      "src": "/pepsi-title-logo-shortcut.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/pepsi-title-logo-shortcut.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any"
+    }
+  ]
+}
