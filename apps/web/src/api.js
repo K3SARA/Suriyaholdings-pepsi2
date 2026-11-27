@@ -3,7 +3,11 @@ const fallbackHost =
     ? window.location.hostname
     : "localhost";
 
-const API_BASE = import.meta.env.VITE_API_BASE || `http://${fallbackHost}:4010`;
+const API_BASE =
+  import.meta.env.VITE_API_BASE ||
+  (import.meta.env.PROD && typeof window !== "undefined" && window.location?.origin
+    ? window.location.origin
+    : `http://${fallbackHost}:4010`);
 
 let accessToken = "";
 let refreshToken = "";

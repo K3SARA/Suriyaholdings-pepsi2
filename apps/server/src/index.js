@@ -3,6 +3,8 @@ import express from "express";
 import compression from "compression";
 import http from "node:http";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import cors from "cors";
 import { Server } from "socket.io";
 import { nanoid } from "nanoid";
@@ -1927,6 +1929,20 @@ io.use((socket, next) => {
 io.on("connection", (socket) => {
   socket.emit(SOCKET_EVENTS.STATE_SYNC, getState());
 });
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const webDistDir = path.resolve(__dirname, "..", "..", "web", "dist");
+if (fs.existsSync(webDistDir)) {
+  app.use(express.static(webDistDir));
+  app.get("*", (req, res, next) => {
+    if (req.path.startsWith("/socket.io")) {
+      next();
+      return;
+    }
+    res.sendFile(path.join(webDistDir, "index.html"));
+  });
+}
 
 const port = Number(process.env.PORT || 4010);
 server.listen(port, () => {
