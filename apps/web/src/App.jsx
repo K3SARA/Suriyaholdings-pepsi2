@@ -5076,8 +5076,8 @@ const AdminView = ({ state, dashboard, message, onError, requestConfirm, onSaleD
     try {
       const rows = (sortedStockRows || []).map((item) => ({
         sku: String(item.sku || ""),
-        billingPrice: formatLkrValue(item.billingPrice ?? item.price ?? 0),
-        mrp: formatLkrValue(item.mrp ?? item.price ?? 0),
+        billingPrice: Number(item.billingPrice ?? item.price ?? 0).toFixed(2),
+        mrp: Number(item.mrp ?? item.price ?? 0).toFixed(2),
         stock: Number(item.stock || 0)
       }));
       const header = ["SKU", "Billing Price (LKR)", "MRP (LKR)", "Stock"];
@@ -5315,7 +5315,8 @@ const AdminView = ({ state, dashboard, message, onError, requestConfirm, onSaleD
 
   const importStock = async (rawText) => {
     try {
-      const lines = rawText
+      const lines = String(rawText || "")
+        .replace(/^\uFEFF/, "")
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter(Boolean);
@@ -5325,32 +5326,80 @@ const AdminView = ({ state, dashboard, message, onError, requestConfirm, onSaleD
         return;
       }
 
+      const parseCsvLine = (line) => {
+        const out = [];
+        let current = "";
+        let inQuotes = false;
+        for (let idx = 0; idx < line.length; idx += 1) {
+          const ch = line[idx];
+          if (ch === '"') {
+            if (inQuotes && line[idx + 1] === '"') {
+              current += '"';
+              idx += 1;
+            } else {
+              inQuotes = !inQuotes;
+            }
+          } else if (ch === "," && !inQuotes) {
+            out.push(current.trim());
+            current = "";
+          } else {
+            current += ch;
+          }
+        }
+        out.push(current.trim());
+        return out;
+      };
+
+      const toNumber = (raw) => {
+        const cleaned = String(raw ?? "").replace(/,/g, "").trim();
+        if (!cleaned) return Number.NaN;
+        return Number(cleaned);
+      };
+
       const productBySku = new Map(state.products.map((p) => [p.sku.toLowerCase(), p]));
       const updates = [];
       const creates = [];
       const unknown = [];
 
       for (let i = 0; i < lines.length; i += 1) {
-        const line = lines[i];
-        const cells = line.split(",").map((v) => (v || "").trim());
+        const cells = parseCsvLine(lines[i]);
         if (!cells.length) continue;
 
-        const first = cells[0].toLowerCase();
-        if (i === 0 && (first === "sku" || first === "name")) {
+        const first = (cells[0] || "").toLowerCase();
+        if (i === 0 && (first === "sku" || first === "name" || first === "product")) {
           continue;
         }
 
         if (cells.length <= 2) {
           const [skuRaw, stockRaw] = cells;
-          if (!skuRaw || stockRaw === "") continue;
+          if (!skuRaw || stockRaw === undefined || stockRaw === "") continue;
           const product = productBySku.get(skuRaw.toLowerCase());
           if (!product) {
             unknown.push(skuRaw);
             continue;
           }
-          const stock = Number(stockRaw);
+          const stock = toNumber(stockRaw);
           if (Number.isNaN(stock)) continue;
           updates.push({ productId: product.id, stock });
+          continue;
+        }
+
+        if (cells.length === 4) {
+          const [skuRaw, billingRaw, mrpRaw, stockRaw] = cells;
+          if (!skuRaw || stockRaw === undefined || stockRaw === "") continue;
+          const product = productBySku.get(skuRaw.toLowerCase());
+          if (!product) {
+            unknown.push(skuRaw);
+            continue;
+          }
+          const billingPrice = toNumber(billingRaw);
+          const mrp = toNumber(mrpRaw);
+          const stock = toNumber(stockRaw);
+          if (Number.isNaN(stock)) continue;
+          const updateRow = { productId: product.id, stock };
+          if (!Number.isNaN(billingPrice)) updateRow.billingPrice = billingPrice;
+          if (!Number.isNaN(mrp)) updateRow.mrp = mrp;
+          updates.push(updateRow);
           continue;
         }
 
@@ -5365,10 +5414,10 @@ const AdminView = ({ state, dashboard, message, onError, requestConfirm, onSaleD
         if (!name || !skuRaw || rawA === undefined || rawB === undefined) continue;
 
         const hasBillingAndMrp = rawC !== undefined;
-        const billingPrice = Number(rawA);
-        const mrp = Number(hasBillingAndMrp ? rawB : rawA);
+        const billingPrice = toNumber(rawA);
+        const mrp = toNumber(hasBillingAndMrp ? rawB : rawA);
         const stockRaw = hasBillingAndMrp ? rawC : rawB;
-        const stock = Number(stockRaw);
+        const stock = toNumber(stockRaw);
         if (Number.isNaN(billingPrice) || Number.isNaN(mrp) || Number.isNaN(stock)) continue;
 
         const existing = productBySku.get(skuRaw.toLowerCase());
@@ -5380,14 +5429,21 @@ const AdminView = ({ state, dashboard, message, onError, requestConfirm, onSaleD
       }
 
       if (!updates.length && !creates.length) {
-        setNotice("No valid stock rows found. Use: sku,stock OR name,sku,category,price,stock OR name,sku,category,billingPrice,mrp,stock OR name,size,sku,category,billingPrice,mrp,stock");
+        setNotice("No valid stock rows found. Use: sku,stock OR sku,billingPrice,mrp,stock OR name,sku,category,price,stock OR name,sku,category,billingPrice,mrp,stock OR name,size,sku,category,billingPrice,mrp,stock");
         return;
       }
 
       await Promise.all(
-        updates.map((u) =>
-          patchProduct(u.productId, { stock: u.stock, billingPrice: u.billingPrice, mrp: u.mrp, price: u.mrp, size: u.size })
-        )
+        updates.map((u) => {
+          const payload = { stock: u.stock };
+          if (u.billingPrice !== undefined) payload.billingPrice = u.billingPrice;
+          if (u.mrp !== undefined) {
+            payload.mrp = u.mrp;
+            payload.price = u.mrp;
+          }
+          if (u.size !== undefined) payload.size = u.size;
+          return patchProduct(u.productId, payload);
+        })
       );
       await Promise.all(creates.map((row) => createProduct(row)));
       setNotice(
