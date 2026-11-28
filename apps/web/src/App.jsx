@@ -5326,6 +5326,9 @@ const AdminView = ({ state, dashboard, message, onError, requestConfirm, onSaleD
         return;
       }
 
+      const firstLine = lines[0];
+      const delimiter = firstLine.includes(",") ? "," : (firstLine.includes(";") ? ";" : (firstLine.includes("\t") ? "\t" : ","));
+
       const parseCsvLine = (line) => {
         const out = [];
         let current = "";
@@ -5339,7 +5342,7 @@ const AdminView = ({ state, dashboard, message, onError, requestConfirm, onSaleD
             } else {
               inQuotes = !inQuotes;
             }
-          } else if (ch === "," && !inQuotes) {
+          } else if (ch === delimiter && !inQuotes) {
             out.push(current.trim());
             current = "";
           } else {
@@ -5387,15 +5390,28 @@ const AdminView = ({ state, dashboard, message, onError, requestConfirm, onSaleD
         if (cells.length === 4) {
           const [skuRaw, billingRaw, mrpRaw, stockRaw] = cells;
           if (!skuRaw || stockRaw === undefined || stockRaw === "") continue;
-          const product = productBySku.get(skuRaw.toLowerCase());
-          if (!product) {
-            unknown.push(skuRaw);
-            continue;
-          }
           const billingPrice = toNumber(billingRaw);
           const mrp = toNumber(mrpRaw);
           const stock = toNumber(stockRaw);
           if (Number.isNaN(stock)) continue;
+          const product = productBySku.get(skuRaw.toLowerCase());
+          if (!product) {
+            if (!Number.isNaN(billingPrice) && !Number.isNaN(mrp)) {
+              creates.push({
+                name: skuRaw,
+                size: "",
+                sku: skuRaw,
+                category: "General",
+                billingPrice,
+                mrp,
+                price: mrp,
+                stock
+              });
+            } else {
+              unknown.push(skuRaw);
+            }
+            continue;
+          }
           const updateRow = { productId: product.id, stock };
           if (!Number.isNaN(billingPrice)) updateRow.billingPrice = billingPrice;
           if (!Number.isNaN(mrp)) updateRow.mrp = mrp;
@@ -5429,7 +5445,11 @@ const AdminView = ({ state, dashboard, message, onError, requestConfirm, onSaleD
       }
 
       if (!updates.length && !creates.length) {
-        setNotice("No valid stock rows found. Use: sku,stock OR sku,billingPrice,mrp,stock OR name,sku,category,price,stock OR name,sku,category,billingPrice,mrp,stock OR name,size,sku,category,billingPrice,mrp,stock");
+        setNotice(
+          unknown.length
+            ? `No matching SKUs found. Unknown SKU: ${unknown.slice(0, 10).join(", ")}${unknown.length > 10 ? ` (+${unknown.length - 10} more)` : ""}`
+            : "No valid stock rows found. Use: sku,stock OR sku,billingPrice,mrp,stock OR name,sku,category,price,stock OR name,sku,category,billingPrice,mrp,stock OR name,size,sku,category,billingPrice,mrp,stock"
+        );
         return;
       }
 
